@@ -90,3 +90,17 @@ esp32_drowsiness/
 Embedded Systems | IoT | Driver Safety
 
 **Building technology for safer roads!**
+
+## 📸 Project Images
+
+### AI-Generated Project Visualization
+
+![AI Project Visualization](<Embedded Driver Anti-Sleep System.png>)
+
+### Project Dashboard Screenshot
+
+![Dashboard Screenshot](<Screenshot 2026-12-03 164156.png>)
+
+### Actual Hardware Prototype
+
+![Hardware Prototype](<WhatsApp Image 2026-10-10 at 1.50.58 PM.jpeg>)

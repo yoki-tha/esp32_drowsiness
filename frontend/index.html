@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GuardianEye - ESP32-CAM Drowsiness Detection System</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+    <!-- Chart.js for real-time telemetry rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="glow-bg"></div>
+    <div class="container">
+        <!-- HEADER -->
+        <header>
+            <div class="logo">
+                <i class="fa-solid fa-eye-slash main-icon animate-pulse"></i>
+                <div class="logo-text">
+                    <h1>VSB<span class="highlight">SafeGuard</span></h1>
+                    <p>AI-Powered Driver Drowsiness Monitor</p>
+                </div>
+            </div>
+            <div class="connection-status-panel">
+                <div class="status-indicator">
+                    <span id="conn-dot" class="dot disconnected"></span>
+                    <span id="conn-text" class="status-label">DISCONNECTED FROM BACKEND</span>
+                </div>
+                <div class="esp-status-indicator">
+                    <span id="esp-dot" class="dot disconnected"></span>
+                    <span id="esp-text" class="status-label">ESP32-CAM: OFFLINE</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN LAYOUT -->
+        <main class="dashboard-grid">
+            
+            <!-- LEFT COLUMN: LIVE VIDEO STREAM -->
+            <section class="card video-card">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-video red-pulse"></i> LIVE COCKPIT FEED</h2>
+                    <span class="badge" id="fps-badge">0.0 FPS</span>
+                </div>
+                <div class="video-container">
+                    <div class="scanline"></div>
+                    <div class="hud-overlay top-left">SECURE FEED [CH_0]</div>
+                    <div class="hud-overlay top-right" id="current-time">00:00:00</div>
+                    <div class="hud-overlay bottom-left" id="hud-ear">EAR: --</div>
+                    <div class="hud-overlay bottom-right" id="hud-blink">BLINKS: 0</div>
+                    <img id="video-feed" src="" alt="Camera Stream Offline - Run backend server and ensure ESP32-CAM is connected" class="stream-img">
+                    <div class="video-placeholder" id="video-placeholder">
+                        <i class="fa-solid fa-triangle-exclamation warning-icon"></i>
+                        <h3>NO LIVE STREAM RECEIVED</h3>
+                        <p>Start the python server at <code id="backend-url-text">http://localhost:8001</code> and configure the ESP32-CAM IP.</p>
+                    </div>
+                </div>
+                <div class="stream-controls">
+                    <button id="toggle-stream-btn" class="btn btn-primary" disabled><i class="fa-solid fa-play"></i> START STREAM</button>
+                    <button id="toggle-override-btn" class="btn btn-secondary" disabled><i class="fa-solid fa-hand"></i> TEST OVERRIDE</button>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: STATE & TELEMETRY -->
+            <div class="telemetry-column">
+                
+                <!-- CARD: ALERT LEVEL -->
+                <section class="card alert-card state-green" id="alert-status-card">
+                    <div class="alert-info">
+                        <div class="alert-icon-container">
+                            <i class="fa-solid fa-shield-halved" id="alert-icon"></i>
+                        </div>
+                        <div class="alert-details">
+                            <h3>DRIVER ALERT STATUS</h3>
+                            <div class="alert-value" id="alert-level-val">ACTIVE</div>
+                            <p id="alert-desc">Eyes open. Driving conditions optimal.</p>
+                        </div>
+                    </div>
+                    <div class="closed-timer-bar-container">
+                        <div class="closed-timer-label">Eyes Closed: <span id="closed-time-val">0.0s</span></div>
+                        <div class="progress-track">
+                            <div class="progress-bar" id="closed-progress"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- CARD: IGNITION CONTROL -->
+                <section class="card ignition-card" id="ignition-status-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-key"></i> VEHICLE IGNITION STATUS</h2>
+                    </div>
+                    <div class="ignition-layout">
+                        <div class="ignition-indicator">
+                            <div class="power-ring active" id="power-ring">
+                                <i class="fa-solid fa-power-off"></i>
+                            </div>
+                            <div class="ignition-text">
+                                <div class="state-label" id="ignition-state-text">IGNITION ENABLED</div>
+                                <div class="state-sub">Relay Contact: Closed (NC)</div>
+                            </div>
+                        </div>
+                        <button class="btn btn-danger btn-reset" id="reset-system-btn" disabled>
+                            <i class="fa-solid fa-rotate-left"></i> RESET ALARMS & START IGNITION
+                        </button>
+                    </div>
+                </section>
+
+                <!-- CARD: EYE ASPECT RATIO (EAR) GRAPH -->
+                <section class="card chart-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-chart-line"></i> TELEMETRY - EYE ASPECT RATIO (EAR)</h2>
+                        <span class="threshold-badge" id="thresh-val-display">Thresh: 0.22</span>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="earChart"></canvas>
+                    </div>
+                </section>
+                
+                <!-- CARD: CONFIGURATION PANEL -->
+                <section class="card config-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-gears"></i> SYSTEM PARAMETERS</h2>
+                    </div>
+                    <form id="config-form" class="config-grid">
+                        <div class="form-group">
+                            <label for="esp32-ip-input">ESP32-CAM IP Address</label>
+                            <input type="text" id="esp32-ip-input" value="192.168.200.157" placeholder="e.g. 192.168.200.157">
+                        </div>
+                        <div class="form-group">
+                            <label for="ear-thresh-input">EAR Closed Threshold</label>
+                            <input type="number" id="ear-thresh-input" value="0.22" step="0.01" min="0.1" max="0.4">
+                        </div>
+                        <div class="form-group">
+                            <label for="warn-time-input">Warning Delay (sec)</label>
+                            <input type="number" id="warn-time-input" value="1.0" step="0.1" min="0.2" max="5.0">
+                        </div>
+                        <div class="form-group">
+                            <label for="danger-time-input">Danger Cut-Off Delay (sec)</label>
+                            <input type="number" id="danger-time-input" value="2.5" step="0.1" min="0.5" max="10.0">
+                        </div>
+                        <div class="form-group checkbox-group">
+                            <input type="checkbox" id="latch-alert-input" checked>
+                            <label for="latch-alert-input">Latch alarm (requires manual reset)</label>
+                        </div>
+                        <button type="submit" class="btn btn-secondary btn-submit" id="save-config-btn" disabled>
+                            <i class="fa-solid fa-floppy-disk"></i> APPLY PARAMETERS
+                        </button>
+                    </form>
+                </section>
+            </div>
+        </main>
+        
+        <!-- MANUAL OVERRIDE MODAL -->
+        <div class="modal" id="override-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3><i class="fa-solid fa-screwdriver-wrench"></i> HARDWARE DIAGNOSTICS OVERRIDE</h3>
+                    <button class="close-btn" id="close-modal-btn">&times;</button>
+                </div>
+                <p>Manually toggle outputs on the ESP32-CAM to test the physical wiring during installation.</p>
+                
+                <div class="override-grid">
+                    <div class="override-item">
+                        <label>Green LED (GPIO 12)</label>
+                        <input type="checkbox" id="override-green" class="toggle-switch">
+                    </div>
+                    <div class="override-item">
+                        <label>Orange LED (GPIO 13)</label>
+                        <input type="checkbox" id="override-orange" class="toggle-switch">
+                    </div>
+                    <div class="override-item">
+                        <label>Red LED (GPIO 14)</label>
+                        <input type="checkbox" id="override-red" class="toggle-switch">
+                    </div>
+                    <div class="override-item">
+                        <label>Buzzer Alarm (GPIO 15)</label>
+                        <input type="checkbox" id="override-buzzer" class="toggle-switch">
+                    </div>
+                    <div class="override-item">
+                        <label>Ignition Relay (GPIO 2 - cuts if active)</label>
+                        <input type="checkbox" id="override-relay" class="toggle-switch">
+                    </div>
+                </div>
+                
+                <div class="modal-footer">
+                    <button class="btn btn-danger" id="deactivate-override-btn">DISABLE MANUAL OVERRIDE</button>
+                    <button class="btn btn-secondary" id="apply-override-btn">APPLY TEST STATES</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- FOOTER -->
+        <footer>
+            <p>&copy; 2026 VSB Intelligent Vehicle Safety Device. Built by IIIrd ECE Students.</p>
+            <p>API Endpoint: <span id="api-status-text">DISCONNECTED</span></p>
+        </footer>
+    </div>
+    
+    <script src="app.js"></script>
+</body>
+</html>
